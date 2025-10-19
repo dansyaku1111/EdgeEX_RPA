@@ -269,10 +269,22 @@ function createStepItem(step, index) {
   div.className = 'step-item';
   div.dataset.index = index;
 
-  const actionLabel = step.actionType === 'click' ? 'クリック' : '入力';
-  const inputDisplay = step.actionType === 'input' 
-    ? `<div class="step-details">入力値: "${escapeHtml(step.inputValue)}" <button class="edit-input-btn" data-index="${index}">編集</button></div>`
-    : '';
+  let actionLabel = 'クリック';
+  let actionDisplay = '';
+  
+  if (step.actionType === 'input') {
+    actionLabel = '入力';
+    actionDisplay = `<div class="step-details">入力値: "${escapeHtml(step.inputValue)}" <button class="edit-input-btn" data-index="${index}">編集</button></div>`;
+  } else if (step.actionType === 'select') {
+    actionLabel = '選択';
+    actionDisplay = `<div class="step-details">選択値: "${escapeHtml(step.selectValue)}" <button class="edit-select-btn" data-index="${index}">編集</button></div>`;
+  } else if (step.actionType === 'checkbox') {
+    actionLabel = 'チェックボックス';
+    actionDisplay = `<div class="step-details">状態: ${step.checkboxValue ? 'チェック' : 'チェック解除'}</div>`;
+  } else if (step.actionType === 'radio') {
+    actionLabel = 'ラジオボタン';
+    actionDisplay = `<div class="step-details">選択: ${step.checkboxValue ? 'ON' : 'OFF'}</div>`;
+  }
 
   div.innerHTML = `
     <div class="step-header">
@@ -284,7 +296,7 @@ function createStepItem(step, index) {
       </div>
     </div>
     <div class="step-details">セレクタ: ${escapeHtml(step.selector)}</div>
-    ${inputDisplay}
+    ${actionDisplay}
     <div class="step-wait-time">
       <span>待機時間:</span>
       <div class="wait-time-input">
@@ -332,6 +344,13 @@ function createStepItem(step, index) {
     });
   });
 
+  div.querySelectorAll('.edit-select-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const idx = parseInt(e.target.dataset.index);
+      handleEditSelect(idx);
+    });
+  });
+
   return div;
 }
 
@@ -367,6 +386,18 @@ async function handleEditInput(index) {
   
   if (newValue !== null) {
     step.inputValue = newValue;
+    updateStepsList();
+    saveCurrentSession();
+  }
+}
+
+// 選択値の編集
+async function handleEditSelect(index) {
+  const step = selectedSteps[index];
+  const newValue = prompt('新しい選択値を入力してください:', step.selectValue);
+  
+  if (newValue !== null) {
+    step.selectValue = newValue;
     updateStepsList();
     saveCurrentSession();
   }

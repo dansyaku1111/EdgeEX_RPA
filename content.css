@@ -60,8 +60,12 @@
   border-radius: 8px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
   min-width: 400px;
+  max-width: 600px;
+  max-height: 80vh;
   padding: 24px;
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .rpa-input-dialog h3 {
@@ -84,6 +88,35 @@
   outline: none;
   border-color: #4CAF50;
   box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
+}
+
+/* セレクトオプション用のスタイル */
+.rpa-select-options-container {
+  max-height: 400px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  margin-bottom: 16px;
+}
+
+.rpa-select-option {
+  padding: 12px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+  transition: background 0.2s;
+  font-size: 14px;
+}
+
+.rpa-select-option:last-child {
+  border-bottom: none;
+}
+
+.rpa-select-option:hover {
+  background: #f5f5f5;
+}
+
+.rpa-select-option:active {
+  background: #e8f5e9;
 }
 
 .rpa-input-actions {

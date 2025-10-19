@@ -151,14 +151,22 @@ async function handleElementClick(event) {
   // 要素情報を取得
   const selector = generateSelector(element);
   const tagName = element.tagName.toLowerCase();
-  const isInputElement = ['input', 'textarea'].includes(tagName) && 
-                         !['submit', 'button', 'reset'].includes(element.type);
+  
+  // 入力要素のタイプを判定
+  const elementType = element.type ? element.type.toLowerCase() : '';
+  const isTextInputElement = ['input', 'textarea'].includes(tagName) && 
+                             !['submit', 'button', 'reset', 'checkbox', 'radio', 'file', 'image'].includes(elementType);
+  const isCheckboxOrRadio = tagName === 'input' && ['checkbox', 'radio'].includes(elementType);
+  const isSelectElement = tagName === 'select';
+  const isOptionElement = tagName === 'option';
 
   let actionType = 'click';
   let inputValue = '';
+  let selectValue = '';
+  let checkboxValue = false;
 
   // テキスト入力要素の場合
-  if (isInputElement) {
+  if (isTextInputElement) {
     // input要素の場合はデフォルト動作を止める
     event.preventDefault();
     
@@ -174,6 +182,75 @@ async function handleElementClick(event) {
     element.dispatchEvent(new Event('input', { bubbles: true }));
     element.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  // チェックボックス・ラジオボタンの場合
+  else if (isCheckboxOrRadio) {
+    // デフォルト動作を許可（クリックでチェック状態が変わる）
+    // event.preventDefault()は呼ばない
+    
+    actionType = elementType; // 'checkbox' or 'radio'
+    checkboxValue = !element.checked; // クリック後の状態を記録
+    
+    // デフォルトのクリック動作が実行される
+  }
+  // select要素の場合
+  else if (isSelectElement) {
+    event.preventDefault();
+    
+    const options = Array.from(element.options).map(opt => ({
+      value: opt.value,
+      text: opt.text
+    }));
+    
+    const selected = await promptForSelect(element, options);
+    if (selected === null) {
+      return;
+    }
+    
+    actionType = 'select';
+    selectValue = selected.value;
+    
+    // 実際に選択を変更
+    element.value = selected.value;
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  // option要素の場合（select要素として処理）
+  else if (isOptionElement) {
+    event.preventDefault();
+    
+    const selectElement = element.closest('select');
+    if (!selectElement) return;
+    
+    actionType = 'select';
+    selectValue = element.value;
+    
+    // 実際に選択を変更
+    selectElement.value = element.value;
+    selectElement.dispatchEvent(new Event('change', { bubbles: true }));
+    
+    // セレクタはselectを使用
+    const selectSelector = generateSelector(selectElement);
+    const step = {
+      id: Date.now() + Math.random(),
+      actionType,
+      selector: selectSelector,
+      inputValue: '',
+      selectValue: selectValue,
+      minWaitTime: 500,
+      maxWaitTime: 3000,
+      tagName: 'select',
+      elementText: `${selectElement.name || 'select'}: ${element.text}`
+    };
+    
+    selectedSteps.push(step);
+    
+    chrome.runtime.sendMessage({
+      type: 'STEP_ADDED',
+      step,
+      allSteps: selectedSteps
+    });
+    
+    return;
+  }
 
   // ステップを追加
   const step = {
@@ -181,10 +258,12 @@ async function handleElementClick(event) {
     actionType,
     selector,
     inputValue,
+    selectValue,
+    checkboxValue,
     minWaitTime: 500,
     maxWaitTime: 3000,
     tagName,
-    elementText: element.textContent?.substring(0, 50) || ''
+    elementText: element.textContent?.substring(0, 50) || element.value || ''
   };
 
   selectedSteps.push(step);
@@ -276,6 +355,88 @@ function promptForInput(element) {
   });
 }
 
+// セレクト要素用のプロンプト
+function promptForSelect(element, options) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('div');
+    dialog.className = 'rpa-input-dialog';
+    
+    // オプションリストを生成
+    const optionsHtml = options.map((opt, idx) => 
+      `<div class="rpa-select-option" data-value="${escapeHtml(opt.value)}" data-index="${idx}">
+        ${escapeHtml(opt.text)} ${opt.value ? `(value: ${escapeHtml(opt.value)})` : ''}
+      </div>`
+    ).join('');
+    
+    dialog.innerHTML = `
+      <div class="rpa-input-dialog-content">
+        <h3>選択してください</h3>
+        <div class="rpa-select-options-container">
+          ${optionsHtml}
+        </div>
+        <div class="rpa-input-actions">
+          <button id="rpaSelectCancel" class="rpa-btn rpa-btn-secondary">キャンセル</button>
+        </div>
+      </div>
+    `;
+    
+    document.body.appendChild(dialog);
+    
+    // オプションのクリックハンドラー
+    dialog.querySelectorAll('.rpa-select-option').forEach(optionDiv => {
+      optionDiv.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const index = parseInt(optionDiv.dataset.index);
+        dialog.remove();
+        resolve(options[index]);
+      }, true);
+    });
+    
+    // キャンセルボタン
+    const handleCancel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dialog.remove();
+      resolve(null);
+    };
+    
+    dialog.querySelector('#rpaSelectCancel').addEventListener('click', handleCancel, true);
+    
+    // 背景クリックでキャンセル
+    const handleBackgroundClick = (e) => {
+      if (e.target === dialog) {
+        e.preventDefault();
+        e.stopPropagation();
+        dialog.remove();
+        resolve(null);
+      }
+    };
+    
+    dialog.addEventListener('click', handleBackgroundClick, true);
+    
+    // Escapeキーでキャンセル
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        dialog.remove();
+        resolve(null);
+        document.removeEventListener('keydown', handleEscape);
+      }
+    };
+    
+    document.addEventListener('keydown', handleEscape);
+  });
+}
+
+// HTMLエスケープ関数（ローカル版）
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
 // 選択可能な要素かどうかの判定
 function isSelectableElement(element) {
   const tagName = element.tagName.toLowerCase();
@@ -359,6 +520,26 @@ async function executeStep(step) {
     element.value = step.inputValue;
     element.dispatchEvent(new Event('input', { bubbles: true }));
     element.dispatchEvent(new Event('change', { bubbles: true }));
+  } else if (step.actionType === 'select') {
+    // select要素の場合
+    if (element.tagName.toLowerCase() === 'select') {
+      element.value = step.selectValue;
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      
+      // フォーカスイベントも発火
+      element.dispatchEvent(new Event('focus', { bubbles: true }));
+      element.dispatchEvent(new Event('blur', { bubbles: true }));
+    }
+  } else if (step.actionType === 'checkbox' || step.actionType === 'radio') {
+    // チェックボックス・ラジオボタンの場合
+    if (element.tagName.toLowerCase() === 'input') {
+      // 現在の状態と記録された状態が異なる場合のみクリック
+      if (element.checked !== step.checkboxValue) {
+        element.click();
+      }
+      // changeイベントを発火
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
   
   // 待機処理
