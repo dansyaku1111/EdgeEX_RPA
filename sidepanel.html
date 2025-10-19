@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simple RPA</title>
+  <link rel="stylesheet" href="styles/sidepanel.css">
+</head>
+<body>
+  <!-- セキュリティ警告ダイアログ -->
+  <div id="securityWarningDialog" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-header">
+        <h2>🔒 セキュリティに関する重要な注意</h2>
+      </div>
+      <div class="dialog-content">
+        <p>この拡張機能を安全に使用するために:</p>
+        <ul class="security-list">
+          <li>✓ 信頼できるサイトでのみ使用する</li>
+          <li>✓ パスワードなどの機密情報をプリセットに保存しない</li>
+          <li>✓ プリセットを共有する際は内容を十分確認する</li>
+          <li>✓ 不審な動作があれば直ちに使用を中止する</li>
+        </ul>
+      </div>
+      <div class="dialog-actions">
+        <button id="acceptSecurityBtn" class="btn btn-primary">理解しました</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <div id="mainContent" style="display: none;">
+    <header class="app-header">
+      <h1>Simple RPA</h1>
+      <div class="header-actions">
+        <button id="presetListBtn" class="btn btn-secondary">プリセット一覧</button>
+      </div>
+    </header>
+
+    <!-- ステップ1: URL設定画面 -->
+    <div id="urlSetupScreen" class="screen">
+      <h2>URL設定</h2>
+      <div class="form-group">
+        <label for="baseUrlPrefix">ベースURL(前半):</label>
+        <input type="text" id="baseUrlPrefix" placeholder="https://example.com/products/" class="form-control">
+      </div>
+      
+      <div class="form-group">
+        <label for="urlVariableParts">URL可変部分 <span class="required">※改行区切りで入力</span>:</label>
+        <textarea id="urlVariableParts" rows="10" placeholder="item001&#10;item002&#10;item003" class="form-control" required></textarea>
+      </div>
+      
+      <div class="form-group">
+        <label for="baseUrlSuffix">ベースURL(後半):</label>
+        <input type="text" id="baseUrlSuffix" placeholder="/details?view=full" class="form-control">
+      </div>
+
+      <div class="preview-section">
+        <h3>生成URLイメージ:</h3>
+        <div id="urlPreview" class="url-preview"></div>
+      </div>
+
+      <div class="form-actions">
+        <button id="urlSetupOkBtn" class="btn btn-primary">OK</button>
+        <button id="urlSetupCancelBtn" class="btn btn-secondary">キャンセル</button>
+      </div>
+    </div>
+
+    <!-- ステップ2: 要素選択完了後の確認画面 (サイドパネル内) -->
+    <div id="elementSelectionScreen" class="screen" style="display: none;">
+      <h2>処理ステップ</h2>
+      <div class="info-message">
+        <p>ℹ️ 開いたページで要素を選択してください</p>
+      </div>
+      
+      <div class="steps-header">
+        <h3>選択中の要素: <span id="stepCount">(0ステップ)</span></h3>
+      </div>
+      
+      <div id="stepsList" class="steps-list"></div>
+
+      <div class="form-actions">
+        <button id="executeTestBtn" class="btn btn-primary">処理実行</button>
+        <button id="cancelSelectionBtn" class="btn btn-secondary">キャンセル</button>
+      </div>
+    </div>
+
+    <!-- ステップ3: テスト実行完了確認画面 -->
+    <div id="testConfirmScreen" class="screen" style="display: none;">
+      <div class="success-message">
+        <h2>✓ テスト実行が完了しました</h2>
+        <p>この動作でよろしいですか?</p>
+      </div>
+
+      <div class="form-actions">
+        <button id="startLoopBtn" class="btn btn-primary">Yes - ループ処理を開始</button>
+        <button id="retrySelectionBtn" class="btn btn-secondary">No - 要素選択からやり直す</button>
+        <button id="cancelTestBtn" class="btn btn-secondary">キャンセル - 処理を中止</button>
+      </div>
+
+      <hr class="divider">
+
+      <div class="form-actions">
+        <button id="savePresetBtn" class="btn btn-accent">処理を記憶する(プリセット保存)</button>
+      </div>
+    </div>
+
+    <!-- ステップ4: ループ実行中画面 -->
+    <div id="loopExecutionScreen" class="screen" style="display: none;">
+      <h2>ループ処理実行中</h2>
+      
+      <div class="progress-section">
+        <h3>進捗状況</h3>
+        <div class="progress-bar-container">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <p id="progressText" class="progress-text">0 / 0 (0%)</p>
+      </div>
+
+      <div class="status-section">
+        <h3>実行ステータス</h3>
+        <div id="executionStatus" class="execution-status">
+          <p><strong>現在のURL:</strong> <span id="currentUrl">-</span></p>
+          <p><strong>現在のステップ:</strong> <span id="currentStep">-</span></p>
+          <p><strong>成功:</strong> <span id="successCount">0</span></p>
+          <p><strong>失敗:</strong> <span id="failureCount">0</span></p>
+          <p><strong>経過時間:</strong> <span id="elapsedTime">00:00:00</span></p>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button id="pauseBtn" class="btn btn-warning">一時停止</button>
+        <button id="resumeBtn" class="btn btn-primary" style="display: none;">再開</button>
+        <button id="stopBtn" class="btn btn-danger">停止</button>
+      </div>
+    </div>
+
+    <!-- ステップ5: 実行完了画面 -->
+    <div id="completionScreen" class="screen" style="display: none;">
+      <div class="completion-message">
+        <h2 id="completionTitle">✓ 処理が完了しました</h2>
+      </div>
+
+      <div class="summary-section">
+        <h3>📊 実行サマリー</h3>
+        <div id="executionSummary" class="execution-summary"></div>
+      </div>
+
+      <div class="form-actions">
+        <button id="viewLogBtn" class="btn btn-primary">ログを表示</button>
+        <button id="backToHomeBtn" class="btn btn-secondary">ホームに戻る</button>
+      </div>
+    </div>
+
+    <!-- プリセット一覧画面 -->
+    <div id="presetListScreen" class="screen" style="display: none;">
+      <h2>プリセット管理</h2>
+      
+      <div class="preset-actions">
+        <button id="importPresetBtn" class="btn btn-secondary">📥 インポート</button>
+        <input type="file" id="importFileInput" accept=".json" style="display: none;">
+      </div>
+
+      <div id="presetList" class="preset-list"></div>
+
+      <div class="form-actions">
+        <button id="closePresetListBtn" class="btn btn-secondary">閉じる</button>
+      </div>
+    </div>
+
+    <!-- ログ表示画面 -->
+    <div id="logViewScreen" class="screen" style="display: none;">
+      <h2>実行ログ</h2>
+      <div id="logContent" class="log-content"></div>
+      <div class="form-actions">
+        <button id="exportLogBtn" class="btn btn-secondary">📤 ログをエクスポート</button>
+        <button id="closeLogBtn" class="btn btn-secondary">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- プリセット保存ダイアログ -->
+  <div id="savePresetDialog" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-header">
+        <h2>プリセットを保存</h2>
+      </div>
+      <div class="dialog-content">
+        <div class="form-group">
+          <label for="presetName">プリセット名:</label>
+          <input type="text" id="presetName" class="form-control" placeholder="例: ログイン処理" required>
+        </div>
+        <div class="form-group">
+          <label for="presetDescription">説明 (任意):</label>
+          <textarea id="presetDescription" class="form-control" rows="3" placeholder="処理の説明を入力してください"></textarea>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button id="confirmSavePresetBtn" class="btn btn-primary">保存</button>
+        <button id="cancelSavePresetBtn" class="btn btn-secondary">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 上書き確認ダイアログ -->
+  <div id="overwriteConfirmDialog" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-header">
+        <h2>⚠️ 確認</h2>
+      </div>
+      <div class="dialog-content">
+        <p>同名のプリセットが既に存在します。上書きしますか？</p>
+      </div>
+      <div class="dialog-actions">
+        <button id="confirmOverwriteBtn" class="btn btn-primary">上書き</button>
+        <button id="cancelOverwriteBtn" class="btn btn-secondary">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- エラーダイアログ -->
+  <div id="errorDialog" class="dialog-overlay" style="display: none;">
+    <div class="dialog">
+      <div class="dialog-header error">
+        <h2>❌ エラー</h2>
+      </div>
+      <div class="dialog-content">
+        <p id="errorMessage"></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="closeErrorBtn" class="btn btn-secondary">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="scripts/utils.js"></script>
+  <script src="scripts/storage.js"></script>
+  <script src="scripts/executor.js"></script>
+  <script src="scripts/sidepanel.js"></script>
+</body>
+</html>
